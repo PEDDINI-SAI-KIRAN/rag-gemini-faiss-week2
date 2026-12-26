@@ -143,6 +143,11 @@ class PromptInjectionTests(unittest.TestCase):
         self.assertEqual(source["source"], "policy.docx")
         self.assertEqual(source["page"], 7)
         self.assertEqual(source["text"], "Supporting reference text.")
+        self.assertEqual(source["chunk_id"], 1)
+        self.assertEqual(source["doc_id"], 1)
+        self.assertEqual(source["chunk_idx"], 0)
+        self.assertIn("dense_score", source)
+        self.assertIn("bm25_score", source)
 
     def test_prompt_sanitizes_delimiter_and_control_characters(self):
         client = MockStreamClient()

@@ -20,6 +20,8 @@ _STOP = {
     "who", "how", "do", "does", "did", "i", "you", "we", "they", "he", "she",
 }
 
+RETRIEVAL_OPTION_UNSET = object()
+
 
 def tokenize(text: str) -> list[str]:
     return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP]
@@ -41,8 +43,13 @@ class Hit:
             "page": self.chunk.page,
             "text": self.chunk.text,
             "score": round(self.score, 4),
+            "chunk_id": self.chunk.id,
+            "doc_id": self.chunk.doc_id,
+            "chunk_idx": self.chunk.chunk_idx,
             "dense_rank": self.dense_rank,
             "bm25_rank": self.bm25_rank,
+            "dense_score": self.dense_score,
+            "bm25_score": self.bm25_score,
         }
 
 
@@ -126,6 +133,8 @@ class HybridRetriever:
         top_k: Optional[int] = None,
         alpha: Optional[float] = None,
         fusion: Optional[str] = None,
+        candidate_k: object = RETRIEVAL_OPTION_UNSET,
+        rrf_k: object = RETRIEVAL_OPTION_UNSET,
     ) -> list[Hit]:
         if top_k is None:
             top_k = self.s.top_k
@@ -133,6 +142,15 @@ class HybridRetriever:
             raise ValueError("top_k must be a positive integer")
         if top_k <= 0:
             raise ValueError("top_k must be a positive integer")
+
+        if candidate_k is RETRIEVAL_OPTION_UNSET:
+            fetch_k = max(top_k * self.s.candidate_multiplier, 20)
+        else:
+            if isinstance(candidate_k, bool) or not isinstance(candidate_k, int):
+                raise ValueError("candidate_k must be a positive integer")
+            if candidate_k <= 0:
+                raise ValueError("candidate_k must be a positive integer")
+            fetch_k = candidate_k
 
         if alpha is None:
             alpha = self.s.alpha
@@ -151,7 +169,15 @@ class HybridRetriever:
         fusion = fusion.strip().lower()
         if fusion not in {"rrf", "weighted"}:
             raise ValueError("fusion must be 'rrf' or 'weighted'")
-        fetch_k = max(top_k * self.s.candidate_multiplier, 20)
+
+        if rrf_k is RETRIEVAL_OPTION_UNSET:
+            effective_rrf_k = self.s.rrf_k
+        else:
+            if isinstance(rrf_k, bool) or not isinstance(rrf_k, int):
+                raise ValueError("rrf_k must be a positive integer")
+            if rrf_k <= 0:
+                raise ValueError("rrf_k must be a positive integer")
+            effective_rrf_k = rrf_k
 
         dense = self._dense(query, fetch_k) if alpha > 0 else []
         sparse = self._sparse(query, fetch_k) if alpha < 1 else []
@@ -173,7 +199,7 @@ class HybridRetriever:
             for cid in candidates:
                 fused[cid] = alpha * dn.get(cid, 0.0) + (1 - alpha) * sn.get(cid, 0.0)
         else:  # Reciprocal Rank Fusion
-            k_rrf = self.s.rrf_k
+            k_rrf = effective_rrf_k
             for cid in candidates:
                 fused[cid] = (
                     alpha * (1 / (k_rrf + d_rank[cid]) if cid in d_rank else 0.0)

@@ -183,6 +183,27 @@ class StreamlitReliabilityTests(unittest.TestCase):
         self.assertIn("public_store_error", source)
         self.assertIn("public_gemini_error", source)
 
+    def test_app_week2_tabs_and_session_state_are_present(self):
+        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        source = app_path.read_text(encoding="utf-8")
+
+        self.assertIn('"Retrieve", "Compare", "Evaluate", "Chat"', source)
+        self.assertIn("relevance_labels", source)
+        self.assertIn("comparison_results", source)
+        self.assertIn("candidate_k", source)
+        self.assertIn("rrf_k", source)
+        self.assertIn("compare_retrieval_methods", source)
+
+    def test_app_stale_and_recall_safeguards_are_present(self):
+        app_path = Path(__file__).resolve().parent.parent / "app.py"
+        source = app_path.read_text(encoding="utf-8")
+
+        self.assertIn("Stale Judgment Review", source)
+        self.assertIn("Corpus-wide Relevant-Set Selection", source)
+        self.assertIn("recall_complete", source)
+        self.assertIn("corpus_fingerprint", source)
+        self.assertIn("NOT_YET_JUDGED", source)
+
 
 if __name__ == "__main__":
     unittest.main()

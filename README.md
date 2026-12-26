@@ -90,6 +90,35 @@ rag_gemini_faiss/
 - **Retrieval**: Top-K, **Dense ↔ BM25 weight** (1.0 = semantic only, 0.0 = keyword only), fusion method, follow-up rewriting.
 - **Sources** under every answer show the chunk text, page, fused score and the dense/BM25 rank of each hit.
 
+### Week 2 retrieval workspace
+
+The Streamlit application also provides four explicit workspace tabs:
+
+- **Retrieve** — run Dense, BM25, Hybrid RRF or Hybrid Weighted retrieval for one query.
+- **Compare** — run all four methods for the same query and inspect ranked chunk differences side by side.
+- **Evaluate** — manage manual relevance judgments and calculate Precision@K, Recall@K and MRR.
+- **Chat** — preserve the existing Gemini answer-generation and source-citation workflow.
+
+The retrieval tabs expose:
+
+- **Top-K**: number of final retrieved chunks.
+- **Candidate-K**: number of dense/BM25 candidates fetched before final ranking.
+- **RRF-K**: constant used only by Reciprocal Rank Fusion.
+- **Dense ↔ BM25 weight**: dense-only at `1.0`, BM25-only at `0.0`, hybrid in between.
+
+For manual evaluation:
+
+1. Run a comparison.
+2. Mark returned chunks as **Relevant**, **Not relevant**, or **Not yet judged**.
+3. Confirm that all known relevant chunks have been established.
+4. Open **Evaluate** to inspect metrics.
+
+Precision@K uses fixed `K` as its denominator. Recall@K uses the complete known relevant chunk-ID set. MRR uses the 1-based rank of the first relevant result. Unknown or incomplete judgments are never converted into zero relevance automatically.
+
+NOT_YET_JUDGED entries block metric calculation. Recall is unavailable until the user confirms a complete relevant set for the entire current corpus using the corpus-wide chunk selector or relevance-ID import. Completeness confirmation is bound to the corpus fingerprint and is invalidated after corpus changes.
+
+Relevance judgments are stored only in Streamlit session state. They are preserved when chat history is cleared or an API key is changed. Ingestion, document deletion and index reload mark comparison data stale and require label review.
+
 ### CLI
 ```bash
 python ingest.py data/sample                 # folder (recursive) or files
@@ -112,6 +141,21 @@ Everything lives in `data/index/`:
 | `faiss.index` | FAISS index, written atomically after every ingest/delete |
 
 On startup the index is loaded from disk; if `faiss.index` is missing, corrupted, or out of sync with SQLite it is **rebuilt automatically** from the stored vectors (no API calls needed). To start fresh, delete `data/index/`.
+
+## Tests
+
+After creating a Python 3.10–3.12 environment and installing `requirements.txt`, run:
+
+```bash
+python -m unittest discover -s tests -v
+# Focused suites
+python -m unittest tests.test_evaluation
+python -m unittest tests.test_retrieval_validation
+python -m unittest tests.test_retrieval_comparison
+python -m unittest tests.test_query_cli
+python -m unittest tests.test_app_reliability
+python tests/test_offline.py
+```
 
 ## Configuration (`.env`)
 

@@ -10,11 +10,66 @@ from typing import Callable, Iterator, Optional
 from .chunking import create_chunker
 from .config import Settings
 from .loaders import load_file
-from .retrieval import Hit, HybridRetriever
+from .retrieval import (
+    RETRIEVAL_OPTION_UNSET,
+    Hit,
+    HybridRetriever,
+)
 from .store import VectorStore
 from .gemini_client import GeminiClientError
 
 ProgressFn = Callable[[str, float], None]
+
+
+@dataclass(frozen=True)
+class ComparisonMethodResult:
+    method: str
+    hits: tuple[Hit, ...]
+    error: Optional[str] = None
+
+
+def compare_retrieval_methods(
+    rag: "RAGPipeline",
+    query: str,
+    *,
+    top_k: Optional[int] = None,
+    alpha: Optional[float] = None,
+    candidate_k: Optional[int] = None,
+    rrf_k: Optional[int] = None,
+) -> dict[str, ComparisonMethodResult]:
+    """Run the four existing retrieval paths once without answer generation."""
+    configs = {
+        "dense": {"alpha": 1.0, "fusion": "rrf"},
+        "bm25": {"alpha": 0.0, "fusion": "rrf"},
+        "hybrid_rrf": {"alpha": 0.5 if alpha is None else alpha, "fusion": "rrf"},
+        "hybrid_weighted": {
+            "alpha": 0.5 if alpha is None else alpha,
+            "fusion": "weighted",
+        },
+    }
+
+    results: dict[str, ComparisonMethodResult] = {}
+    for method, config in configs.items():
+        kwargs = dict(config)
+        if top_k is not None:
+            kwargs["top_k"] = top_k
+        if candidate_k is not None:
+            kwargs["candidate_k"] = candidate_k
+        if rrf_k is not None:
+            kwargs["rrf_k"] = rrf_k
+        try:
+            hits = rag.retrieve(query, **kwargs)
+            results[method] = ComparisonMethodResult(
+                method=method,
+                hits=tuple(hits),
+            )
+        except Exception as exc:
+            results[method] = ComparisonMethodResult(
+                method=method,
+                hits=(),
+                error=f"{type(exc).__name__}: retrieval failed",
+            )
+    return results
 
 
 class IngestionPhaseError(RuntimeError):
@@ -220,7 +275,26 @@ class RAGPipeline:
         except Exception:
             return question
 
-    def retrieve(self, query: str, **kwargs) -> list[Hit]:
+    def retrieve(
+        self,
+        query: str,
+        top_k: Optional[int] = None,
+        alpha: Optional[float] = None,
+        fusion: Optional[str] = None,
+        candidate_k: object = RETRIEVAL_OPTION_UNSET,
+        rrf_k: object = RETRIEVAL_OPTION_UNSET,
+    ) -> list[Hit]:
+        kwargs = {}
+        if top_k is not None:
+            kwargs["top_k"] = top_k
+        if alpha is not None:
+            kwargs["alpha"] = alpha
+        if fusion is not None:
+            kwargs["fusion"] = fusion
+        if candidate_k is not RETRIEVAL_OPTION_UNSET:
+            kwargs["candidate_k"] = candidate_k
+        if rrf_k is not RETRIEVAL_OPTION_UNSET:
+            kwargs["rrf_k"] = rrf_k
         return self.retriever.retrieve(query, **kwargs)
 
     @staticmethod
